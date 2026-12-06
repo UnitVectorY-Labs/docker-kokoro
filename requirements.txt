@@ -1,0 +1,16 @@
+# Official inference library; no Gradio, ONNX or third-party model fork.
+kokoro==0.9.4
+misaki[en]==0.9.4
+transformers==4.57.3
+huggingface-hub==0.36.2
+numpy==2.2.6
+loguru==0.8.0
+spacy==3.8.18
+# 2.x targets spaCy 4 / thinc 9, not this spaCy 3 runtime.
+spacy-curated-transformers==0.3.1
+phonemizer-fork==3.3.2
+espeakng-loader==0.2.4
+num2words==0.5.14
+fastapi==0.165.2
+uvicorn==0.55.0
+pydantic==2.14.4

@@ -1,0 +1,15 @@
+docker-kokoro: Copyright 2026 UnitVectorY Labs.
+Wrapper source is licensed under Apache-2.0.
+
+Official Kokoro and Misaki: https://github.com/hexgrad/kokoro and
+https://github.com/hexgrad/misaki (Apache-2.0). Their installed package metadata
+retains upstream licenses. Kokoro-82M model assets are not included in this image.
+The upstream model card declares Apache-2.0 and lists training-data attribution:
+https://huggingface.co/hexgrad/Kokoro-82M
+
+The English spaCy en_core_web_sm linguistic model is MIT licensed.
+PyTorch and Python retain their respective upstream licenses.
+Debian runtime components include espeak-ng (GPL-3.0-or-later) and FFmpeg
+(Debian build includes GPL components); their licenses and copyright/source
+references are retained under /usr/share/doc. This is a container aggregation,
+not a claim that every included component is Apache-2.0.

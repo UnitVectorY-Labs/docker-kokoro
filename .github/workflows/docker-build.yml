@@ -1,0 +1,103 @@
+name: Build and publish CUDA runtime
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+  schedule:
+    - cron: '17 3 * * 0'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: docker-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+          - arch: amd64
+            runner: ubuntu-24.04
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 90
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        if: github.event_name != 'pull_request'
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Build, CPU test, and publish native image
+        id: build
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          platforms: linux/${{ matrix.arch }}
+          pull: true
+          # Weekly rebuilds re-resolve OS/transitive packages, not stale RUN layers.
+          no-cache: ${{ github.event_name == 'schedule' }}
+          push: ${{ github.event_name != 'pull_request' }}
+          tags: ghcr.io/unitvectory-labs/docker-kokoro:sha-${{ github.sha }}-run-${{ github.run_id }}-${{ github.run_attempt }}-${{ matrix.arch }}
+          labels: |
+            org.opencontainers.image.source=https://github.com/UnitVectorY-Labs/docker-kokoro
+            org.opencontainers.image.revision=${{ github.sha }}
+            org.opencontainers.image.licenses=Apache-2.0
+          cache-from: type=gha,scope=${{ matrix.arch }}
+          cache-to: type=gha,mode=min,scope=${{ matrix.arch }}
+      - name: Record immutable digest
+        if: github.event_name != 'pull_request'
+        env:
+          DIGEST: ${{ steps.build.outputs.digest }}
+          ARCH: ${{ matrix.arch }}
+        run: |
+          echo "### ${ARCH} (CPU-tested, GPU not validated)" >> "$GITHUB_STEP_SUMMARY"
+          echo "ghcr.io/unitvectory-labs/docker-kokoro@${DIGEST}" >> "$GITHUB_STEP_SUMMARY"
+  manifest:
+    if: github.event_name != 'pull_request'
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      packages: write
+    steps:
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Publish multi-platform and architecture tags
+        env:
+          IMAGE: ghcr.io/unitvectory-labs/docker-kokoro
+          SHA: ${{ github.sha }}
+          RUN: ${{ github.run_id }}-${{ github.run_attempt }}
+          REF: ${{ github.ref }}
+          REF_NAME: ${{ github.ref_name }}
+        run: |
+          docker buildx imagetools create \
+            -t "${IMAGE}:sha-${SHA}-run-${RUN}" \
+            "${IMAGE}:sha-${SHA}-run-${RUN}-arm64" "${IMAGE}:sha-${SHA}-run-${RUN}-amd64"
+          if [ "$REF" = refs/heads/main ]; then
+            docker buildx imagetools create -t "${IMAGE}:current" "${IMAGE}:sha-${SHA}-run-${RUN}"
+            docker buildx imagetools create -t "${IMAGE}:current-arm64" "${IMAGE}:sha-${SHA}-run-${RUN}-arm64"
+            docker buildx imagetools create -t "${IMAGE}:current-amd64" "${IMAGE}:sha-${SHA}-run-${RUN}-amd64"
+          fi
+          case "$REF" in
+            refs/tags/v*)
+              if ! docker buildx imagetools inspect "${IMAGE}:${REF_NAME}" >/dev/null 2>&1; then
+                docker buildx imagetools create -t "${IMAGE}:${REF_NAME}" "${IMAGE}:sha-${SHA}-run-${RUN}"
+              fi
+              ;;
+          esac
+          docker buildx imagetools inspect "${IMAGE}:sha-${SHA}-run-${RUN}"

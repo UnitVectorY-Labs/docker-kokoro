@@ -1,0 +1,126 @@
+from io import BytesIO
+import os
+import subprocess
+import wave
+from types import SimpleNamespace
+
+from fastapi.testclient import TestClient
+import numpy as np
+import pytest
+
+from server import create_app, KokoroEngine, MAX_BODY_BYTES, MAX_INPUT_CHARS
+
+
+class FakeEngine:
+    voices = {"af_heart": object()}
+
+    def synthesize(self, text, voice, speed):
+        return np.zeros(2400, dtype=np.float32)
+
+
+@pytest.fixture
+def client():
+    with TestClient(create_app(FakeEngine)) as client:
+        yield client
+
+
+def test_actual_runtime_imports_and_linguistic_assets():
+    import torch
+    from kokoro import KModel, KPipeline
+    from misaki import espeak
+    import spacy
+    assert torch.version.cuda.startswith("13.")
+    assert KModel and KPipeline
+    assert spacy.load("en_core_web_sm")("Hello.")[0].text == "Hello"
+    assert espeak.EspeakFallback(british=False)(SimpleNamespace(text="hello"))[0]
+    subprocess.run(["ffmpeg", "-version"], check=True, capture_output=True)
+    assert os.getuid() == 1000
+    assert os.environ["HF_HUB_OFFLINE"] == "1"
+
+
+def test_cpu_startup_refuses_fallback(monkeypatch):
+    import torch
+    monkeypatch.setattr(torch.cuda, "is_available", lambda: False)
+    with pytest.raises(RuntimeError, match="CPU fallback is disabled"):
+        KokoroEngine()
+
+
+def test_health_and_models(client):
+    assert client.get("/ready").json()["status"] == "ready"
+    assert client.get("/health").status_code == 200
+    assert client.get("/v1/models").json()["data"][0]["id"] == "kokoro"
+
+
+def test_unloaded_is_not_ready():
+    with TestClient(create_app(FakeEngine)) as client:
+        client.app.state.engine = None
+        assert client.get("/ready").status_code == 503
+        assert client.post("/v1/audio/speech", json={"input": "Hello"}).status_code == 503
+
+
+@pytest.mark.parametrize("field,value", [
+    ("input", ""), ("input", "  "), ("input", "x" * (MAX_INPUT_CHARS + 1)),
+    ("speed", 0), ("speed", 4.1), ("model", "other"), ("voice", "../secret"),
+    ("response_format", "flac"), ("unknown", "x"),
+])
+def test_validation(client, field, value):
+    body = {"input": "Hello", field: value}
+    assert client.post("/v1/audio/speech", json=body).status_code == 422
+
+
+def test_missing_voice(client):
+    response = client.post("/v1/audio/speech", json={"input": "Hello", "voice": "af_bella"})
+    assert response.status_code == 400
+    assert "af_heart" in response.text
+
+
+def test_oversize_body(client):
+    assert client.post("/v1/audio/speech", content=b"x" * (MAX_BODY_BYTES + 1)).status_code == 413
+
+
+@pytest.mark.parametrize("format,media", [
+    ("wav", "audio/wav"), ("pcm", "audio/pcm"), ("mp3", "audio/mpeg"),
+])
+def test_audio_containers(client, format, media):
+    response = client.post("/v1/audio/speech", json={
+        "model": "kokoro", "input": "Hello", "voice": "af_heart",
+        "response_format": format, "speed": 1,
+    })
+    assert response.status_code == 200
+    assert response.headers["content-type"] == media
+    assert response.content
+    if format == "wav":
+        with wave.open(BytesIO(response.content)) as wav:
+            assert (wav.getframerate(), wav.getnchannels(), wav.getsampwidth()) == (24000, 1, 2)
+    elif format == "pcm":
+        assert len(response.content) == 4800
+    else:
+        assert response.content.startswith(b"ID3") or response.content.startswith(b"\xff")
+
+
+def test_concurrency_rejected_and_lock_restored(client):
+    client.app.state.lock.acquire()
+    try:
+        response = client.post("/v1/audio/speech", json={"input": "Hello"})
+        assert response.status_code == 429
+        assert response.headers["retry-after"] == "1"
+    finally:
+        client.app.state.lock.release()
+    assert client.post("/v1/audio/speech", json={"input": "Hello"}).status_code == 200
+
+
+def test_inference_error_releases_lock(client):
+    def fail(*args):
+        raise ValueError("Input did not produce speech.")
+    client.app.state.engine.synthesize = fail
+    assert client.post("/v1/audio/speech", json={"input": "Hello"}).status_code == 422
+    assert not client.app.state.lock.locked()
+
+
+def test_internal_error_is_sanitized(client):
+    def fail(*args):
+        raise RuntimeError("private internal details")
+    client.app.state.engine.synthesize = fail
+    response = client.post("/v1/audio/speech", json={"input": "Hello"})
+    assert response.status_code == 500
+    assert "private internal details" not in response.text
