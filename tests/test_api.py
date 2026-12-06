@@ -12,7 +12,7 @@ from server import create_app, KokoroEngine, MAX_BODY_BYTES, MAX_INPUT_CHARS
 
 
 class FakeEngine:
-    voices = {"af_heart": object()}
+    voices = {"af_heart": object(), "bm_daniel": object()}
 
     def synthesize(self, text, voice, speed):
         return np.zeros(2400, dtype=np.float32)
@@ -57,6 +57,23 @@ def test_english_pipeline_phonemizes_offline_without_speech_weights():
     results = list(pipeline("Hello from Kokoro."))
     assert results and results[0].phonemes
     assert all(result.audio is None for result in results)
+
+
+def test_british_pipeline_phonemizes_offline_without_speech_weights():
+    from kokoro import KPipeline
+    pipeline = KPipeline(lang_code="b", model=False, repo_id="hexgrad/Kokoro-82M")
+    results = list(pipeline("Hello from Daniel in London."))
+    assert results and results[0].phonemes
+    assert all(result.audio is None for result in results)
+
+
+def test_british_voice_is_available(client):
+    assert "bm_daniel" in client.get("/ready").json()["voices"]
+    response = client.post("/v1/audio/speech", json={
+        "input": "Hello from Daniel.", "voice": "bm_daniel", "response_format": "wav",
+    })
+    assert response.status_code == 200
+    assert response.headers["content-type"] == "audio/wav"
 
 
 def test_official_kokoro_albert_forward_with_current_transformers():

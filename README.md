@@ -52,8 +52,17 @@ replacement. Minimum layout (approximately 328 MB decimal):
 ├── config.json
 ├── kokoro-v1_0.pth
 └── voices/
-    └── af_heart.pt
+    ├── af_heart.pt
+    └── bm_daniel.pt
 ```
+
+The downloader installs `af_heart` (American English) and `bm_daniel` (British
+English). Existing installations can rerun the same command to add missing
+voices without downloading already-verified weights again. Restart the Kokoro
+container afterward: voices are discovered and loaded only at startup.
+`GET /ready` lists the voices actually loaded by the running server. A missing
+voice returns HTTP 400 with the available voices; it does not indicate corrupt
+speech weights. Adding these external assets needs no image rebuild.
 
 See `assets.json` for the exact checksums. Extra official American/British
 English voice files (`af_*`, `am_*`, `bf_*`, `bm_*`) may be downloaded from
