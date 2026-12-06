@@ -45,6 +45,20 @@ def test_cpu_startup_refuses_fallback(monkeypatch):
         KokoroEngine()
 
 
+def test_cuda_runtime_does_not_require_jit_compilers():
+    from torch._native import registry
+    assert os.environ["TORCH_PYTHON_NATIVE_USER_GRAPH_ORDER_FN"] == "runtime_policy.aten_cuda_only"
+    assert all(not nodes for (_, key), nodes in registry._graphs.items() if key == "CUDA")
+
+
+def test_english_pipeline_phonemizes_offline_without_speech_weights():
+    from kokoro import KPipeline
+    pipeline = KPipeline(lang_code="a", model=False, repo_id="hexgrad/Kokoro-82M")
+    results = list(pipeline("Hello from Kokoro."))
+    assert results and results[0].phonemes
+    assert all(result.audio is None for result in results)
+
+
 def test_health_and_models(client):
     assert client.get("/ready").json()["status"] == "ready"
     assert client.get("/health").status_code == 200
@@ -76,6 +90,13 @@ def test_missing_voice(client):
 
 def test_oversize_body(client):
     assert client.post("/v1/audio/speech", content=b"x" * (MAX_BODY_BYTES + 1)).status_code == 413
+
+
+def test_chunked_oversize_body(client):
+    def chunks():
+        yield b"x" * MAX_BODY_BYTES
+        yield b"x"
+    assert client.post("/v1/audio/speech", content=chunks()).status_code == 413
 
 
 @pytest.mark.parametrize("format,media", [

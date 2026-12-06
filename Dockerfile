@@ -19,6 +19,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     && mkdir -p /models/kokoro
 COPY --from=builder /opt/venv /opt/venv
 COPY server.py /app/server.py
+COPY runtime_policy.py /app/runtime_policy.py
 COPY LICENSE NOTICE /usr/local/share/licenses/docker-kokoro/
 LABEL org.opencontainers.image.source="https://github.com/UnitVectorY-Labs/docker-kokoro" \
       org.opencontainers.image.title="Kokoro-82M CUDA speech API" \
@@ -30,6 +31,7 @@ ENV PATH="/opt/venv/bin:${PATH}" \
     HF_HUB_DISABLE_TELEMETRY=1 TOKENIZERS_PARALLELISM=false \
     MODEL_DIR=/models/kokoro \
     NVIDIA_VISIBLE_DEVICES=all NVIDIA_DRIVER_CAPABILITIES=compute,utility
+ENV TORCH_PYTHON_NATIVE_USER_GRAPH_ORDER_FN=runtime_policy.aten_cuda_only
 WORKDIR /app
 USER 1000:1000
 EXPOSE 8080

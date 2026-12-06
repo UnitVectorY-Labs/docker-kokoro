@@ -28,6 +28,11 @@ opening the HTTP listener. CUDA 13 wheels are selected for modern NVIDIA
 hardware including GB10; GB10 execution and memory use must be measured on
 the target host. There is no image-local model download.
 
+Like the GB10-tested docker-breeze-tts template, the image sets
+`TORCH_PYTHON_NATIVE_USER_GRAPH_ORDER_FN=runtime_policy.aten_cuda_only` to
+retain precompiled ATen CUDA kernels instead of optional Python-native JIT
+overrides that require a runtime compiler. This is not CPU fallback.
+
 ## External assets
 
 Download on the host using Python 3.11+ (standard library only):
