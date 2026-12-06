@@ -1,4 +1,4 @@
-FROM python:3.13-slim-trixie AS builder
+FROM python:3.15-slim-trixie AS builder
 ENV PIP_NO_CACHE_DIR=1 PIP_DISABLE_PIP_VERSION_CHECK=1
 RUN python -m venv /opt/venv
 ENV PATH="/opt/venv/bin:${PATH}"
@@ -10,7 +10,7 @@ RUN pip install -r /requirements/requirements-torch.txt \
     && pip check \
     && pip install --target /testdeps -r /requirements/requirements-test.txt
 
-FROM python:3.13-slim-trixie AS runtime
+FROM python:3.15-slim-trixie AS runtime
 RUN apt-get update && apt-get install -y --no-install-recommends \
     espeak-ng libsndfile1 libgomp1 ffmpeg tini \
     && rm -rf /var/lib/apt/lists/* \
