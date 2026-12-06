@@ -1,8 +1,8 @@
 # Official inference library; no Gradio, ONNX or third-party model fork.
 kokoro==0.9.4
 misaki[en]==0.9.4
-transformers==4.57.3
-huggingface-hub==0.36.2
+transformers==5.26.0
+huggingface-hub==2.6.0
 numpy==2.2.6
 loguru==0.8.0
 spacy==3.8.18

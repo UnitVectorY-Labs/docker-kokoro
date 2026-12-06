@@ -59,6 +59,20 @@ def test_english_pipeline_phonemizes_offline_without_speech_weights():
     assert all(result.audio is None for result in results)
 
 
+def test_official_kokoro_albert_forward_with_current_transformers():
+    import torch
+    from transformers import AlbertConfig
+    from kokoro.modules import CustomAlbert
+    config = AlbertConfig(
+        vocab_size=32, embedding_size=8, hidden_size=16,
+        num_hidden_layers=1, num_hidden_groups=1,
+        num_attention_heads=2, intermediate_size=32,
+    )
+    model = CustomAlbert(config).eval()
+    with torch.inference_mode():
+        assert model(torch.tensor([[0, 1, 2]])).shape == (1, 3, 16)
+
+
 def test_health_and_models(client):
     assert client.get("/ready").json()["status"] == "ready"
     assert client.get("/health").status_code == 200

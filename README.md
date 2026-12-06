@@ -4,6 +4,8 @@ GPU-first, offline Kokoro-82M speech serving on native Linux ARM64 and AMD64.
 Official [`hexgrad/kokoro`](https://github.com/hexgrad/kokoro) `KModel`/`KPipeline`,
 PyTorch CUDA 13 wheels, and a small OpenAI-compatible FastAPI wrapper.
 No Gradio, model fork, authentication, or silent CPU fallback.
+Python 3.12 matches the published Kokoro wheel's Python constraint. Current
+Transformers 5 is checked with an official Kokoro ALBERT forward-pass CPU test.
 
 ## Image and validation
 
