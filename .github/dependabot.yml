@@ -5,10 +5,6 @@ updates:
     schedule:
       interval: weekly
     open-pull-requests-limit: 20
-    ignore:
-      # Upstream 2.x requires incompatible spaCy 4 / thinc 9.
-      - dependency-name: spacy-curated-transformers
-        update-types: [version-update:semver-major]
     groups:
       inference:
         patterns: [kokoro, misaki, transformers, huggingface-hub, spacy, spacy-curated-transformers]

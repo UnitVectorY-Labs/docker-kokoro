@@ -3,7 +3,7 @@ kokoro==0.9.4
 misaki[en]==0.9.4
 transformers==5.26.0
 huggingface-hub==2.6.0
-numpy==2.2.6
+numpy==2.5.5
 loguru==0.8.0
 spacy==3.8.18
 # 2.x targets spaCy 4 / thinc 9, not this spaCy 3 runtime.
