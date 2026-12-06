@@ -34,3 +34,14 @@ are not represented as a fully reproducible lockfile. Weekly uncached builds
 pick up OS/transitive patches, while direct dependencies change through review.
 Images are consumed by digest to make deployed artifacts reproducible.
 CPU CI is not a CUDA or speech-quality validation.
+
+## NVIDIA ARM64 wheel metadata
+
+Native ARM64 run 47693776907 reached successful dependency installation, then
+`pip check` rejected `nvidia-cusparselt-cu13==0.8.1` as unsupported. As in the
+Fish Speech template, the wheel filename is `manylinux2014_aarch64` but its
+internal WHEEL metadata says `manylinux2014_sbsa`. A narrow build-time helper
+verifies every shipped shared library is ELF64 little-endian AArch64 before
+correcting that tag and its RECORD digest. No binaries or dependency
+constraints change, no platform checks are skipped, and `pip check` still runs.
+Future correctly tagged releases pass through unchanged.

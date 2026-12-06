@@ -3,10 +3,12 @@ ENV PIP_NO_CACHE_DIR=1 PIP_DISABLE_PIP_VERSION_CHECK=1
 RUN python -m venv /opt/venv
 ENV PATH="/opt/venv/bin:${PATH}"
 COPY requirements*.txt /requirements/
+COPY fix_nvidia_wheel_tag.py /requirements/fix_nvidia_wheel_tag.py
 RUN pip install -r /requirements/requirements-torch.txt \
     && sed '/^--/d' /requirements/requirements-torch.txt > /requirements/torch-constraints.txt \
     && pip install -c /requirements/torch-constraints.txt -r /requirements/requirements.txt \
         -r /requirements/requirements-language.txt \
+    && python /requirements/fix_nvidia_wheel_tag.py \
     && pip check \
     && pip install --target /testdeps -r /requirements/requirements-test.txt
 
