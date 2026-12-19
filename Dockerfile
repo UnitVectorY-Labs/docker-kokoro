@@ -4,18 +4,27 @@ RUN python -m venv /opt/venv
 ENV PATH="/opt/venv/bin:${PATH}"
 COPY requirements*.txt /requirements/
 COPY fix_nvidia_wheel_tag.py /requirements/fix_nvidia_wheel_tag.py
-RUN pip install -r /requirements/requirements-torch.txt \
+RUN pip install --upgrade pip \
+    && pip install -r /requirements/requirements-torch.txt \
     && sed '/^--/d' /requirements/requirements-torch.txt > /requirements/torch-constraints.txt \
+    && pip install --upgrade -c /requirements/torch-constraints.txt \
+        filelock setuptools MarkupSafe jinja2 \
     && pip install -c /requirements/torch-constraints.txt -r /requirements/requirements.txt \
         -r /requirements/requirements-language.txt \
     && python /requirements/fix_nvidia_wheel_tag.py \
     && pip check \
-    && pip install --target /testdeps -r /requirements/requirements-test.txt
+    && pip install --target /testdeps -r /requirements/requirements-test.txt \
+    && pip uninstall -y pip
 
 FROM python:3.12-slim-trixie AS runtime
-RUN apt-get update && apt-get install -y --no-install-recommends \
-    espeak-ng libsndfile1 libgomp1 ffmpeg tini \
+RUN DEBIAN_FRONTEND=noninteractive apt-get update \
+    && DEBIAN_FRONTEND=noninteractive apt-get upgrade -y --no-install-recommends \
+    && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+        libgomp1 lame tini \
     && rm -rf /var/lib/apt/lists/* \
+        /usr/local/lib/python3.12/site-packages/pip* \
+        /usr/local/bin/pip* \
+        /usr/local/lib/python3.12/ensurepip \
     && groupadd --gid 1000 kokoro \
     && useradd --uid 1000 --gid 1000 --create-home kokoro \
     && mkdir -p /models/kokoro

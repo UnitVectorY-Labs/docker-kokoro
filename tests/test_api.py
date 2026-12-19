@@ -33,7 +33,7 @@ def test_actual_runtime_imports_and_linguistic_assets():
     assert KModel and KPipeline
     assert spacy.load("en_core_web_sm")("Hello.")[0].text == "Hello"
     assert espeak.EspeakFallback(british=False)(SimpleNamespace(text="hello"))[0]
-    subprocess.run(["ffmpeg", "-version"], check=True, capture_output=True)
+    subprocess.run(["lame", "--version"], check=True, capture_output=True)
     assert os.getuid() == 1000
     assert os.environ["HF_HUB_OFFLINE"] == "1"
 

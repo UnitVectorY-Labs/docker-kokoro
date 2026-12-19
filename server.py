@@ -45,9 +45,9 @@ def encode_audio(audio, response_format):
             wav.writeframes(pcm)
         return output.getvalue(), "audio/wav"
     result = subprocess.run(
-        ["ffmpeg", "-hide_banner", "-loglevel", "error", "-f", "s16le",
-         "-ar", str(SAMPLE_RATE), "-ac", "1", "-i", "pipe:0",
-         "-f", "mp3", "-codec:a", "libmp3lame", "-b:a", "128k", "pipe:1"],
+        ["lame", "--silent", "-r", "-s", f"{SAMPLE_RATE / 1000:g}",
+         "-m", "m", "--signed", "--little-endian", "--bitwidth", "16",
+         "--cbr", "-b", "128", "-", "-"],
         input=pcm, capture_output=True, check=True, timeout=60,
     )
     return result.stdout, "audio/mpeg"
@@ -79,6 +79,9 @@ class KokoroEngine:
                     lang_code=voice[0], repo_id="hexgrad/Kokoro-82M",
                     model=self.model, device="cuda",
                 )
+            # Upstream voice embeddings are .pt tensors verified by SHA256 on the host;
+            # weights_only=True restricts deserialization to safe tensor types.
+            # nosemgrep: trailofbits.python.pickles-in-pytorch.pickles-in-pytorch
             self.voices[voice] = torch.load(path, map_location="cpu", weights_only=True)
         # Readiness proves a real CUDA synthesis, not merely that weights opened.
         self.synthesize("Ready.", "af_heart", 1.0)

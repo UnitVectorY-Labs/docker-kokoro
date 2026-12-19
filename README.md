@@ -152,4 +152,4 @@ hardware. Maximum input/slow speed and sustained loads remain unmeasured.
 The wrapper is Apache-2.0. Official Kokoro/Misaki source and external
 Kokoro-82M weights declare Apache-2.0. See `LICENSE`, `NOTICE` and installed
 package/Debian copyright metadata for component licenses; the aggregate
-container also includes GPL espeak/FFmpeg components.
+container also includes GPL espeak-ng and LGPL LAME components.

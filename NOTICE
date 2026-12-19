@@ -9,9 +9,10 @@ https://huggingface.co/hexgrad/Kokoro-82M
 
 The English spaCy en_core_web_sm linguistic model is MIT licensed.
 PyTorch and Python retain their respective upstream licenses.
-Debian runtime components include espeak-ng (GPL-3.0-or-later) and FFmpeg
-(Debian build includes GPL components); their licenses and copyright/source
-references are retained under /usr/share/doc. This is a container aggregation,
+Runtime components include LAME (LGPL-2.0-or-later, via Debian) and the
+espeakng-loader wheel bundling espeak-ng (GPL-3.0-or-later); their licenses and
+copyright/source references are retained under /usr/share/doc and installed
+package metadata. This is a container aggregation,
 not a claim that every included component is Apache-2.0.
 
 fix_nvidia_wheel_tag.py is adapted from docker-fish-speech under the MIT License:
