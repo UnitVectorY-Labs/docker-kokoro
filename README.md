@@ -73,8 +73,10 @@ remote G2P downloads. Hugging Face and Transformers offline mode is enabled.
 - Read-only bind mount: host asset directory → `/models/kokoro`.
 - Required writable space: `/tmp` (cache and temporary space). A tmpfs works.
   No persistent writable cache or writable model mount is required.
-- Environment: `MODEL_DIR=/models/kokoro` is the only application setting.
-  CUDA visibility defaults to all GPUs. Image sets
+- Environment: `MODEL_DIR=/models/kokoro` is the only required application
+  setting. `PRONUNCIATIONS_FILE` optionally points at a read-only host-mounted
+  JSON file of pronunciation overrides (see below); no overrides are baked
+  into the image. CUDA visibility defaults to all GPUs. Image sets
   `NVIDIA_DRIVER_CAPABILITIES=compute,utility`, `HF_HUB_OFFLINE=1`,
   `TRANSFORMERS_OFFLINE=1`, `HF_HOME=/tmp/huggingface`,
   `XDG_CACHE_HOME=/tmp/cache`, `NUMBA_CACHE_DIR=/tmp/numba`.
@@ -127,6 +129,35 @@ The HTTP server also caps concurrent connections/tasks at 16 (503 when
 saturated). Invalid JSON/fields return 422, missing voice 400, body too large
 413, unloaded model 503, inference errors 500 (details in server logs).
 Unknown fields, including streaming/instructions, are rejected.
+
+## Pronunciation overrides
+
+Words missing from Misaki's dictionaries (commonly proper names) fall back to
+espeak-ng, which often mispronounces them. To fix such a word for **every**
+request without changing the request text, mount a read-only JSON file and
+set `PRONUNCIATIONS_FILE` to its container path. Overrides are injected into
+Misaki's gold lexicon for each English pipeline (`a`/US and `b`/GB) at
+startup, so they take precedence over silvers and the espeak fallback.
+They are read once at startup; restart the container to pick up edits.
+
+```json
+{ "Misaki": "mˈɪsɑki" }
+```
+
+Use Kokoro's phoneme alphabet (stress mark `ˈ` before the stressed vowel),
+not standard IPA. Entries outside a pipeline's US/GB vocabulary are skipped
+for that pipeline with a startup warning. A set-but-missing or malformed file
+fails startup. For one-off fixes, the per-request inline form
+`[Misaki](/mˈɪsɑki/)` in `input` also works and needs no restart.
+
+```sh
+docker run --rm --gpus all --network tts-backend --name kokoro \
+  --read-only --tmpfs /tmp:rw,nosuid,nodev,size=512m \
+  -e MODEL_DIR=/models/kokoro -e PRONUNCIATIONS_FILE=/pronunciations.json \
+  -v /srv/tts-models/kokoro:/models/kokoro:ro \
+  -v /srv/tts-models/kokoro/pronunciations.json:/pronunciations.json:ro \
+  ghcr.io/unitvectory-labs/docker-kokoro:current
+```
 
 **Memory planning is provisional:** 82M FP32 parameters are about 0.31 GiB,
 but CUDA context, libraries, temporary tensors and CPU linguistic processing

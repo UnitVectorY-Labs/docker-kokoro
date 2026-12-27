@@ -1,6 +1,7 @@
 """Offline, CUDA-only Kokoro speech API. No authentication: internal networks only."""
 from contextlib import asynccontextmanager
 from io import BytesIO
+import json
 import logging
 import os
 from pathlib import Path
@@ -18,7 +19,66 @@ MAX_INPUT_CHARS = 2000
 MAX_BODY_BYTES = 32768
 MAX_AUDIO_SECONDS = 300
 VOICE_PATTERN = re.compile(r"[ab][fm]_[a-z0-9]+")
+WORD_PATTERN = re.compile(r"[A-Za-z][A-Za-z'\-]*")
 logger = logging.getLogger(__name__)
+
+
+def load_pronunciations(path):
+    """Load optional global pronunciation overrides from a JSON file.
+
+    Format: a JSON object mapping a word to its Kokoro phonemes, e.g.
+    ``{"Misaki": "mˈɪsɑki"}``. The file is host-mounted and read at startup
+    only; it is not part of the image. An unset/empty path means no
+    overrides. A set-but-unreadable or malformed file fails startup so a
+    misconfiguration cannot silently fall back to espeak.
+    """
+    if not path:
+        return {}
+    source = Path(path)
+    if not source.is_file():
+        raise RuntimeError(f"Pronunciations file not found: {path}")
+    try:
+        data = json.loads(source.read_text(encoding="utf-8"))
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
+        raise RuntimeError(f"Invalid pronunciations file {path}: {exc}") from exc
+    if not isinstance(data, dict):
+        raise RuntimeError(f"Pronunciations file {path} must contain a JSON object")
+    overrides = {}
+    for word, phonemes in data.items():
+        if not isinstance(word, str) or not WORD_PATTERN.fullmatch(word):
+            raise RuntimeError(f"Invalid pronunciation word in {path}: {word!r}")
+        if not isinstance(phonemes, str) or not phonemes.strip():
+            raise RuntimeError(f"Invalid phonemes for {word!r} in {path}")
+        overrides[word] = phonemes
+    return overrides
+
+
+def apply_pronunciations(pipeline, overrides):
+    """Inject overrides into a KPipeline's Misaki gold lexicon.
+
+    Golds are consulted before silvers and the espeak fallback, so this
+    makes the override global for every request through that pipeline.
+    ``Lexicon.grow_dictionary`` normally adds case variants at load time;
+    direct assignment bypasses that, so set lower/Title/upper forms.
+    Entries using characters outside the pipeline's US/GB vocabulary are
+    skipped for that pipeline with a warning rather than corrupting
+    phoneme tokenization.
+    """
+    if not overrides:
+        return
+    try:
+        from misaki import en
+        vocab = en.GB_VOCAB if pipeline.g2p.british else en.US_VOCAB
+    except Exception:  # pragma: no cover - misaki is a hard dependency
+        vocab = None
+    golds = pipeline.g2p.lexicon.golds
+    for word, phonemes in overrides.items():
+        if vocab is not None and any(char not in vocab for char in phonemes):
+            logger.warning("Skipping pronunciation %r: phonemes %r outside %s vocabulary",
+                          word, phonemes, "GB" if pipeline.g2p.british else "US")
+            continue
+        for variant in {word, word.lower(), word.capitalize(), word.upper()}:
+            golds[variant] = phonemes
 
 
 class SpeechRequest(BaseModel):
@@ -68,6 +128,10 @@ class KokoroEngine:
             repo_id="hexgrad/Kokoro-82M", config=str(directory / "config.json"),
             model=str(directory / "kokoro-v1_0.pth"),
         ).to("cuda").eval()
+        pronunciations = load_pronunciations(os.environ.get("PRONUNCIATIONS_FILE"))
+        if pronunciations:
+            logger.info("Loaded %d pronunciation override(s) from %s",
+                        len(pronunciations), os.environ.get("PRONUNCIATIONS_FILE"))
         self.pipelines = {}
         self.voices = {}
         for path in sorted((directory / "voices").glob("*.pt")):
@@ -75,10 +139,12 @@ class KokoroEngine:
             if not VOICE_PATTERN.fullmatch(voice):
                 continue
             if voice[0] not in self.pipelines:
-                self.pipelines[voice[0]] = KPipeline(
+                pipeline = KPipeline(
                     lang_code=voice[0], repo_id="hexgrad/Kokoro-82M",
                     model=self.model, device="cuda",
                 )
+                apply_pronunciations(pipeline, pronunciations)
+                self.pipelines[voice[0]] = pipeline
             # Upstream voice embeddings are .pt tensors verified by SHA256 on the host;
             # weights_only=True restricts deserialization to safe tensor types.
             # nosemgrep: trailofbits.python.pickles-in-pytorch.pickles-in-pytorch

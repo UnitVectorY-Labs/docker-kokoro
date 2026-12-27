@@ -8,7 +8,12 @@ from fastapi.testclient import TestClient
 import numpy as np
 import pytest
 
-from server import create_app, KokoroEngine, MAX_BODY_BYTES, MAX_INPUT_CHARS
+import json
+
+from server import (
+    create_app, KokoroEngine, MAX_BODY_BYTES, MAX_INPUT_CHARS,
+    apply_pronunciations, load_pronunciations,
+)
 
 
 class FakeEngine:
@@ -57,6 +62,46 @@ def test_english_pipeline_phonemizes_offline_without_speech_weights():
     results = list(pipeline("Hello from Kokoro."))
     assert results and results[0].phonemes
     assert all(result.audio is None for result in results)
+
+
+def test_pronunciation_overrides_are_global_and_case_insensitive():
+    from kokoro import KPipeline
+    for lang_code in ("a", "b"):
+        pipeline = KPipeline(lang_code=lang_code, model=False,
+                             repo_id="hexgrad/Kokoro-82M")
+        apply_pronunciations(pipeline, {"Misaki": "mˈɪsɑki"})
+        for text in ("Misaki", "misaki", "MISAKI"):
+            results = list(pipeline(text))
+            assert results and results[0].phonemes == "mˈɪsɑki", (lang_code, text, results)
+
+
+def test_apply_pronunciations_sets_case_variants():
+    fake = SimpleNamespace(g2p=SimpleNamespace(
+        british=False, lexicon=SimpleNamespace(golds={})))
+    apply_pronunciations(fake, {"Misaki": "mˈɪsɑki"})
+    assert fake.g2p.lexicon.golds == {
+        "Misaki": "mˈɪsɑki", "misaki": "mˈɪsɑki",
+        "MISAKI": "mˈɪsɑki",
+    }
+
+
+def test_load_pronunciations(tmp_path):
+    assert load_pronunciations(None) == {}
+    assert load_pronunciations("") == {}
+    path = tmp_path / "pronunciations.json"
+    path.write_text(json.dumps({"Misaki": "mˈɪsɑki"}), encoding="utf-8")
+    assert load_pronunciations(str(path)) == {"Misaki": "mˈɪsɑki"}
+    with pytest.raises(RuntimeError, match="not found"):
+        load_pronunciations(str(tmp_path / "missing.json"))
+    path.write_text("{not json", encoding="utf-8")
+    with pytest.raises(RuntimeError, match="Invalid pronunciations file"):
+        load_pronunciations(str(path))
+    path.write_text(json.dumps({"Misaki": ""}), encoding="utf-8")
+    with pytest.raises(RuntimeError, match="Invalid phonemes"):
+        load_pronunciations(str(path))
+    path.write_text(json.dumps({"Misaki": 42}), encoding="utf-8")
+    with pytest.raises(RuntimeError, match="Invalid phonemes"):
+        load_pronunciations(str(path))
 
 
 def test_official_kokoro_albert_forward_with_current_transformers():
