@@ -132,6 +132,15 @@ Unknown fields, including streaming/instructions, are rejected.
 
 ## Pronunciation overrides
 
+> **Do not commit pronunciation data to this repository.** This is a public
+> repo: overrides — names, personal pronunciations, or any deployer's
+> private lexicon — must live only in the host-mounted external file
+> described below, never in `server.py`, tests, docs, or a committed
+> `pronunciations.json`. `pronunciations.json` is git-ignored, and
+> `tests/test_no_baked_pronunciations.py` fails CI if one appears in the
+> tree or if a default `PRONUNCIATIONS_FILE` is baked into the image.
+> Examples in this repo use only generic words (e.g. `Misaki`).
+
 Words missing from Misaki's dictionaries (commonly proper names) fall back to
 espeak-ng, which often mispronounces them. To fix such a word for **every**
 request without changing the request text, mount a read-only JSON file and
