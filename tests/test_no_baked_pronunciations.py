@@ -24,7 +24,12 @@ def test_no_pronunciations_file_in_tree():
 
 
 def test_no_pronunciations_default_baked_in_dockerfile():
-    dockerfile = (REPO_ROOT / "Dockerfile").read_text(encoding="utf-8")
+    # The image test stage copies only server.py/runtime_policy.py/tests,
+    # so Dockerfile may be absent there; check it when it is present.
+    dockerfile_path = REPO_ROOT / "Dockerfile"
+    if not dockerfile_path.is_file():
+        return
+    dockerfile = dockerfile_path.read_text(encoding="utf-8")
     assert "PRONUNCIATIONS_FILE" not in dockerfile, (
         "Dockerfile must not bake a PRONUNCIATIONS_FILE default; "
         "deployers set it per-container from a host mount"
