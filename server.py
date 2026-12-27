@@ -144,6 +144,14 @@ class KokoroEngine:
                     model=self.model, device="cuda",
                 )
                 apply_pronunciations(pipeline, pronunciations)
+                if voice[0] in "ab" and getattr(pipeline.g2p, "fallback", None) is None:
+                    raise RuntimeError(
+                        "Misaki espeak fallback unavailable for "
+                        f"lang_code={voice[0]}; out-of-dictionary words "
+                        "would be silently dropped. Check that /tmp is "
+                        "mounted exec (phonemizer loads libespeak-ng.so "
+                        "from a tempfile there)."
+                    )
                 self.pipelines[voice[0]] = pipeline
             # Upstream voice embeddings are .pt tensors verified by SHA256 on the host;
             # weights_only=True restricts deserialization to safe tensor types.
